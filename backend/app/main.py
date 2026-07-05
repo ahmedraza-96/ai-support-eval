@@ -6,9 +6,10 @@ from app.api.routes import router
 
 def create_app() -> FastAPI:
     app = FastAPI(title="NovaNet Support Agent", version="0.1.0")
+    # Public demo API: no credentials, read-only knowledge — open CORS is fine.
     app.add_middleware(
         CORSMiddleware,
-        allow_origins=["http://localhost:3000"],
+        allow_origins=["*"],
         allow_methods=["*"],
         allow_headers=["*"],
     )

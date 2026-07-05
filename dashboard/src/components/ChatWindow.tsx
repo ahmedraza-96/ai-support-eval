@@ -2,7 +2,8 @@
 
 import { useEffect, useRef, useState } from "react";
 
-const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://127.0.0.1:8000";
+// Same-origin proxy (see next.config.ts rewrites) unless explicitly overridden.
+const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "/api/backend";
 
 interface Chunk {
   text: string;
