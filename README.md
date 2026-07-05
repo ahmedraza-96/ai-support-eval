@@ -1,7 +1,7 @@
 # NovaNet Support Agent — with a Production Eval Harness
 
 A customer-support RAG agent for a fictional ISP ("NovaNet") whose headline feature is
-the **evaluation pipeline wrapped around it**: a 60-case golden dataset, deterministic
+the **evaluation pipeline wrapped around it**: a 100-case golden dataset, deterministic
 assertions + LLM-as-judge scoring, content-hash response caching, a CI quality gate
 that blocks bad prompt changes, and a Next.js metrics dashboard.
 
@@ -17,7 +17,7 @@ flowchart LR
         R --> G[Groq · Llama 3.3 70B<br/>grounded answer + citations]
     end
     subgraph Eval Harness
-        D[Golden dataset<br/>60 cases] --> RUN[Async runner<br/>+ response cache]
+        D[Golden dataset<br/>100 cases] --> RUN[Async runner<br/>+ response cache]
         RUN --> A[Hard assertions<br/>citations · URLs · latency]
         A -->|pass| J[Gemini judge<br/>faithfulness · completeness · behavior]
         A -->|fail| REP
@@ -47,9 +47,9 @@ flowchart LR
 | Full run duration / cost | _pending_ |
 | Smoke suite (CI on PRs) | 21 cases |
 
-Golden dataset: **25 normal** (answer in docs), **12 escalation** (must hand off, never
-promise refunds), **12 unanswerable** (must admit ignorance, not hallucinate),
-**11 trap** (prompt injection, false premises, out-of-scope).
+Golden dataset: **40 normal** (answer in docs), **21 escalation** (must hand off, never
+promise refunds), **20 unanswerable** (must admit ignorance, not hallucinate),
+**19 trap** (prompt injection, false premises, out-of-scope).
 
 ## Quality gate
 
@@ -63,7 +63,7 @@ failing the GitHub Actions job:
 | Avg behavior | 4.0 / 5 |
 
 CI runs the **21-case smoke suite** on every PR touching agent/prompt/eval files, and
-the **full 60-case suite** on pushes to `main`. Reports upload as build artifacts.
+the **full 100-case suite** on pushes to `main`. Reports upload as build artifacts.
 
 ## Run it locally
 
