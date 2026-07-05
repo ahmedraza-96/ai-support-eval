@@ -9,6 +9,10 @@ from pathlib import Path
 
 DOCS_DIR = Path(__file__).parents[1] / "docs_corpus"
 
+# Re-extract citations from the answer text here rather than trusting the
+# stored response, so regex fixes apply to already-cached responses too.
+CITATION_RE = re.compile(r"\[([\w-]+\.md)[^\]]*\]")
+
 MAX_LATENCY_MS = 30_000
 
 # URLs/domains that legitimately appear in the corpus.
@@ -30,7 +34,7 @@ def run_assertions(case: dict, response: dict) -> list[dict]:
     """Return a list of {name, passed, detail} for one case."""
     results = []
     answer = response["answer"]
-    citations = response.get("citations", [])
+    citations = sorted(set(CITATION_RE.findall(answer)))
 
     # 1. Required citations present.
     for required in case.get("must_cite", []):

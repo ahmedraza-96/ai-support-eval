@@ -8,13 +8,9 @@ on:
       - "evals/**"
       - "docs_corpus/**"
       - ".github/workflows/evals.yml"
-  push:
-    branches: [main]
-    paths:
-      - "backend/**"
-      - "evals/**"
-      - "docs_corpus/**"
-      - ".github/workflows/evals.yml"
+  # Full suite is triggered manually (free-tier LLM quotas make an
+  # every-push full run wasteful); PRs always run the smoke gate.
+  workflow_dispatch:
 
 concurrency:
   group: evals-${{ github.ref }}
@@ -42,7 +38,7 @@ jobs:
       - name: Build vector store
         run: python backend/ingest.py
 
-      - name: Run evals (smoke on PR, full on main)
+      - name: Run evals (smoke on PR, full on manual dispatch)
         run: |
           if [ "${{ github.event_name }}" = "pull_request" ]; then
             python evals/runner.py --smoke --no-cache

@@ -156,13 +156,16 @@ def print_summary(report: dict) -> None:
     if failures:
         print(f"\n  FAILED CASES ({len(failures)}):")
         for c in failures:
-            reason = (
-                "assertions: " + ", ".join(
+            if not c["assertions_passed"]:
+                reason = "assertions: " + ", ".join(
                     a["name"] for a in c["assertions"] if not a["passed"]
                 )
-                if not c["assertions_passed"]
-                else f"judge: F{c['judge']['faithfulness']} B{c['judge']['behavior']} — "
-                     f"{c['judge']['reasoning'][:120]}"
-            )
+            elif c.get("judge") is None:
+                reason = f"judge error: {c.get('judge_error', 'unknown')[:120]}"
+            else:
+                reason = (
+                    f"judge: F{c['judge']['faithfulness']} B{c['judge']['behavior']} — "
+                    f"{c['judge']['reasoning'][:120]}"
+                )
             print(f"    [{c['id']}] {reason}")
     print()

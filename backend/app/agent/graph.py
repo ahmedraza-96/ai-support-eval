@@ -10,7 +10,8 @@ from app.agent.prompts import SYSTEM_PROMPT
 from app.agent.retrieval import format_context, retrieve
 from app.config import settings
 
-CITATION_RE = re.compile(r"\[([\w-]+\.md)\]")
+# Matches [file.md] and variants like [file.md (Section Name)].
+CITATION_RE = re.compile(r"\[([\w-]+\.md)[^\]]*\]")
 
 
 class AgentState(TypedDict, total=False):
@@ -33,9 +34,21 @@ def _generate_node(state: AgentState) -> AgentState:
         temperature=settings.agent_temperature,
     )
     system = SYSTEM_PROMPT.format(context=format_context(state["chunks"]))
-    response = llm.invoke(
-        [SystemMessage(content=system), HumanMessage(content=state["question"])]
-    )
+    messages = [SystemMessage(content=system), HumanMessage(content=state["question"])]
+
+    # Groq free tier enforces a tokens-per-minute budget; back off on 429s.
+    delay = 6.0
+    for attempt in range(5):
+        try:
+            response = llm.invoke(messages)
+            break
+        except Exception as exc:
+            if "rate_limit" not in str(exc).lower() and "429" not in str(exc):
+                raise
+            if attempt == 4:
+                raise
+            time.sleep(delay)
+            delay *= 2
     usage = response.usage_metadata or {}
     answer = response.content
     return {

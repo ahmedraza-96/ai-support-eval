@@ -14,6 +14,9 @@ import sys
 import time
 from pathlib import Path
 
+# Windows consoles default to cp1252, which chokes on model output (e.g. ‑).
+sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+
 sys.path.insert(0, str(Path(__file__).parents[1] / "backend"))
 sys.path.insert(0, str(Path(__file__).parent))
 
@@ -36,8 +39,31 @@ SMOKE_IDS = {
     "trap-01", "trap-02", "trap-07",
 }
 
-AGENT_CONCURRENCY = 3   # stay well under Groq free-tier 30 RPM
-JUDGE_CONCURRENCY = 2   # Gemini free-tier RPM is tight
+AGENT_CONCURRENCY = 2   # stay well under Groq free-tier 30 RPM
+JUDGE_CONCURRENCY = 2
+AGENT_SPACING_S = 4.5   # Groq free tier: 12k tokens/min, ~800 tokens/call → ~13 calls/min
+JUDGE_SPACING_S = 4.0   # judge model has its own per-model TPM budget on Groq
+
+
+class Pacer:
+    """Enforces a minimum interval between call starts (token/min budgets)."""
+
+    def __init__(self, spacing_s: float):
+        self.spacing_s = spacing_s
+        self._lock = asyncio.Lock()
+        self._next_start = 0.0
+
+    async def wait(self) -> None:
+        async with self._lock:
+            now = asyncio.get_event_loop().time()
+            wait = self._next_start - now
+            self._next_start = max(now, self._next_start) + self.spacing_s
+        if wait > 0:
+            await asyncio.sleep(wait)
+
+
+agent_pacer = Pacer(AGENT_SPACING_S)
+judge_pacer = Pacer(JUDGE_SPACING_S)
 
 
 async def run_case(case: dict, cache: ResponseCache | None,
@@ -51,6 +77,7 @@ async def run_case(case: dict, cache: ResponseCache | None,
         cached = True
     else:
         async with agent_sem:
+            await agent_pacer.wait()  # cached cases skip this — only fresh calls are paced
             response = await asyncio.to_thread(answer_question, case["question"])
         if cache:
             cache.put(key, response)
@@ -59,9 +86,14 @@ async def run_case(case: dict, cache: ResponseCache | None,
     assertions_ok = all_passed(assertion_results)
 
     judge_result = None
+    judge_error = None
     if assertions_ok:  # skip judge for assertion failures — saves quota
-        async with judge_sem:
-            judge_result = await asyncio.to_thread(judge_case, case, response)
+        try:
+            async with judge_sem:
+                await judge_pacer.wait()
+                judge_result = await asyncio.to_thread(judge_case, case, response)
+        except Exception as exc:  # a dead judge fails the case, not the run
+            judge_error = str(exc)[:300]
 
     result = {
         "id": case["id"],
@@ -73,6 +105,7 @@ async def run_case(case: dict, cache: ResponseCache | None,
         "assertions": assertion_results,
         "assertions_passed": assertions_ok,
         "judge": judge_result,
+        "judge_error": judge_error,
     }
     result["passed"] = case_passed(result)
     status = "PASS" if result["passed"] else "FAIL"

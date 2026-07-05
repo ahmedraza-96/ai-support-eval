@@ -1,14 +1,24 @@
-from functools import lru_cache
+import threading
 
 import chromadb
 
 from app.config import settings
 
+# Chroma's PersistentClient is not safe to construct concurrently from
+# multiple threads (the eval runner calls the agent from a thread pool),
+# so guard first-time creation with a lock.
+_collection = None
+_collection_lock = threading.Lock()
 
-@lru_cache(maxsize=1)
+
 def get_collection():
-    client = chromadb.PersistentClient(path=settings.chroma_dir)
-    return client.get_collection(settings.collection_name)
+    global _collection
+    if _collection is None:
+        with _collection_lock:
+            if _collection is None:
+                client = chromadb.PersistentClient(path=settings.chroma_dir)
+                _collection = client.get_collection(settings.collection_name)
+    return _collection
 
 
 def retrieve(question: str, top_k: int | None = None) -> list[dict]:

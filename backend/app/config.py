@@ -16,7 +16,11 @@ class Settings(BaseSettings):
     gemini_api_key: str = ""
 
     agent_model: str = "llama-3.3-70b-versatile"
-    judge_model: str = "gemini-2.5-flash"
+    # Judge runs on Groq (per-model quotas — doesn't compete with the agent's
+    # llama quota) because Gemini free-tier daily caps proved too small for
+    # 100-case runs. gpt-oss is a different model family from the Llama agent,
+    # keeping the judge independent. Set a "gemini-*" model to switch back.
+    judge_model: str = "openai/gpt-oss-120b"
     agent_temperature: float = 0.2
 
     chroma_dir: str = str(PROJECT_ROOT / "chroma_db")
