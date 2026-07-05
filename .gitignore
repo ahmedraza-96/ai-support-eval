@@ -1,0 +1,21 @@
+# Secrets
+.env
+
+# Python
+__pycache__/
+*.pyc
+backend/venv/
+.pytest_cache/
+
+# Vector store & eval cache (regenerable artifacts)
+chroma_db/
+evals/cache.sqlite
+
+# Node
+dashboard/node_modules/
+dashboard/.next/
+dashboard/out/
+
+# OS / editor
+.DS_Store
+Thumbs.db
