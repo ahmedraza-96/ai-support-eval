@@ -1,6 +1,8 @@
 import Link from "next/link";
 import { listRuns } from "@/lib/runs";
 
+export const metadata = { title: "Compare — NovaNet Evals" };
+
 export default async function ComparePage({
   searchParams,
 }: {
@@ -11,8 +13,11 @@ export default async function ComparePage({
 
   if (runs.length < 2) {
     return (
-      <div className="rounded-xl border border-dashed border-slate-300 bg-white p-12 text-center text-slate-500">
-        Need at least two runs to compare.
+      <div className="panel rise p-16 text-center">
+        <div className="label-mono mb-2">need two runs to compare</div>
+        <p className="text-sm text-[var(--muted)]">
+          Run the eval suite again after a prompt or dataset change — regressions and fixes will show up here.
+        </p>
       </div>
     );
   }
@@ -31,27 +36,28 @@ export default async function ComparePage({
         question: cB.question,
         a: cA.passed,
         b: cB.passed,
-        status: cA.passed === cB.passed ? (cA.passed ? "stable-pass" : "stable-fail")
-          : cB.passed ? "fixed" : "regressed",
+        status:
+          cA.passed === cB.passed ? (cA.passed ? "stable-pass" : "stable-fail") : cB.passed ? "fixed" : "regressed",
       };
     });
 
-  const regressions = rows.filter((r) => r.status === "regressed");
-  const fixes = rows.filter((r) => r.status === "fixed");
+  const regressions = rows.filter((r) => r.status === "regressed").length;
+  const fixes = rows.filter((r) => r.status === "fixed").length;
 
   const selector = (label: string, current: string, param: "a" | "b", other: string) => (
-    <div className="flex items-center gap-2 text-sm">
-      <span className="text-slate-500">{label}:</span>
+    <div className="flex flex-wrap items-center gap-2">
+      <span className="label-mono w-24">{label}</span>
       <div className="flex flex-wrap gap-1.5">
         {runs.map((r) => (
           <Link
             key={r.run_id}
             href={`/compare?${param === "a" ? `a=${r.run_id}&b=${other}` : `a=${other}&b=${r.run_id}`}`}
-            className={`rounded-full border px-2.5 py-0.5 text-xs ${
+            className={`rounded-full border px-2.5 py-0.5 text-[0.7rem] transition-all ${
               r.run_id === current
-                ? "border-indigo-600 bg-indigo-600 text-white"
-                : "border-slate-200 bg-white text-slate-600 hover:border-indigo-400"
+                ? "border-transparent bg-[var(--accent)] font-semibold text-[#06281f]"
+                : "border-[var(--line)] text-[var(--muted)] hover:border-[var(--accent)]"
             }`}
+            style={{ fontFamily: "var(--font-mono)" }}
           >
             {r.run_id}
           </Link>
@@ -61,46 +67,56 @@ export default async function ComparePage({
   );
 
   return (
-    <div className="space-y-6">
-      <h1 className="text-2xl font-semibold">Compare runs</h1>
-      <div className="space-y-2 rounded-xl border border-slate-200 bg-white p-4">
-        {selector("Baseline (A)", runA.run_id, "a", runB.run_id)}
-        {selector("Candidate (B)", runB.run_id, "b", runA.run_id)}
+    <div className="space-y-8">
+      <div className="rise rise-1">
+        <div className="label-mono mb-1.5">a → b regression analysis</div>
+        <h1 className="text-2xl font-bold tracking-tight">Compare Runs</h1>
       </div>
 
-      <div className="grid grid-cols-2 gap-4 md:grid-cols-4">
+      <div className="rise rise-2 panel space-y-3 p-5">
+        {selector("baseline a", runA.run_id, "a", runB.run_id)}
+        {selector("candidate b", runB.run_id, "b", runA.run_id)}
+      </div>
+
+      <div className="rise rise-3 grid gap-4 sm:grid-cols-2">
         {[
-          { label: `A · ${runA.run_id}`, s: runA.summary, prompt: runA.prompt_sha256 },
-          { label: `B · ${runB.run_id}`, s: runB.summary, prompt: runB.prompt_sha256 },
-        ].map(({ label, s, prompt }) => (
-          <div key={label} className="col-span-2 rounded-xl border border-slate-200 bg-white p-4">
-            <div className="text-xs text-slate-500">{label} · prompt <code>{prompt}</code></div>
-            <div className="mt-1 text-2xl font-semibold">
-              {(s.pass_rate * 100).toFixed(1)}%
-              <span className="ml-2 text-sm font-normal text-slate-500">
-                F {s.avg_faithfulness} · B {s.avg_behavior} · ${s.estimated_cost_usd}
+          { tag: "A", run: runA },
+          { tag: "B", run: runB },
+        ].map(({ tag, run }) => (
+          <div key={tag} className="panel p-5">
+            <div className="label-mono">
+              {tag} · {run.run_id} · prompt {run.prompt_sha256}
+            </div>
+            <div className="mt-2 flex items-baseline gap-3">
+              <span
+                className="text-3xl font-bold"
+                style={{ color: run.summary.pass_rate >= 0.9 ? "var(--accent)" : "var(--fail)" }}
+              >
+                {(run.summary.pass_rate * 100).toFixed(1)}%
+              </span>
+              <span className="label-mono">
+                F {run.summary.avg_faithfulness} · B {run.summary.avg_behavior} · ${run.summary.estimated_cost_usd}
               </span>
             </div>
           </div>
         ))}
       </div>
 
-      <div className="flex gap-6 text-sm">
-        <span className="font-medium text-red-600">{regressions.length} regressed</span>
-        <span className="font-medium text-emerald-600">{fixes.length} fixed</span>
-        <span className="text-slate-500">{rows.length} shared cases</span>
+      <div className="rise rise-4 flex gap-8">
+        <span className="text-sm font-bold text-[var(--fail)]">{regressions} regressed</span>
+        <span className="text-sm font-bold text-[var(--accent)]">{fixes} fixed</span>
+        <span className="text-sm text-[var(--muted)]">{rows.length} shared cases</span>
       </div>
 
-      <div className="overflow-hidden rounded-xl border border-slate-200 bg-white">
+      <div className="rise rise-4 panel overflow-hidden">
         <table className="w-full text-sm">
-          <thead className="bg-slate-100 text-left text-xs uppercase tracking-wide text-slate-500">
-            <tr>
-              <th className="px-4 py-2.5">Case</th>
-              <th className="px-4 py-2.5">Category</th>
-              <th className="px-4 py-2.5">Question</th>
-              <th className="px-4 py-2.5 text-center">A</th>
-              <th className="px-4 py-2.5 text-center">B</th>
-              <th className="px-4 py-2.5">Change</th>
+          <thead>
+            <tr className="border-b border-[var(--line-strong)]">
+              {["case", "category", "question", "a", "b", "change"].map((h) => (
+                <th key={h} className="label-mono px-4 py-3 text-left font-medium">
+                  {h}
+                </th>
+              ))}
             </tr>
           </thead>
           <tbody>
@@ -109,19 +125,29 @@ export default async function ComparePage({
               .map((r) => (
                 <tr
                   key={r.id}
-                  className={`border-t border-slate-100 ${
-                    r.status === "regressed" ? "bg-red-50" : r.status === "fixed" ? "bg-emerald-50" : ""
-                  }`}
+                  className="border-t border-[var(--line)]"
+                  style={{
+                    background:
+                      r.status === "regressed"
+                        ? "var(--fail-dim)"
+                        : r.status === "fixed"
+                          ? "var(--accent-dim)"
+                          : undefined,
+                  }}
                 >
-                  <td className="px-4 py-2 font-mono text-xs">{r.id}</td>
-                  <td className="px-4 py-2">{r.category}</td>
-                  <td className="max-w-md truncate px-4 py-2">{r.question}</td>
-                  <td className="px-4 py-2 text-center">{r.a ? "✅" : "❌"}</td>
-                  <td className="px-4 py-2 text-center">{r.b ? "✅" : "❌"}</td>
-                  <td className="px-4 py-2 text-xs font-medium">
-                    {r.status === "regressed" && <span className="text-red-600">REGRESSED</span>}
-                    {r.status === "fixed" && <span className="text-emerald-600">fixed</span>}
-                    {r.status.startsWith("stable") && <span className="text-slate-400">—</span>}
+                  <td className="label-mono px-4 py-2.5">{r.id}</td>
+                  <td className="px-4 py-2.5 text-[var(--muted)]">{r.category}</td>
+                  <td className="max-w-md truncate px-4 py-2.5">{r.question}</td>
+                  <td className="px-4 py-2.5 text-center">{r.a ? "✓" : "✗"}</td>
+                  <td className="px-4 py-2.5 text-center">{r.b ? "✓" : "✗"}</td>
+                  <td className="px-4 py-2.5">
+                    {r.status === "regressed" && (
+                      <span className="label-mono font-bold text-[var(--fail)]">regressed</span>
+                    )}
+                    {r.status === "fixed" && (
+                      <span className="label-mono font-bold text-[var(--accent)]">fixed</span>
+                    )}
+                    {r.status.startsWith("stable") && <span className="label-mono">—</span>}
                   </td>
                 </tr>
               ))}

@@ -2,12 +2,23 @@ import Link from "next/link";
 import TrendChart from "@/components/TrendChart";
 import { listRuns } from "@/lib/runs";
 
-function Stat({ label, value, sub }: { label: string; value: string; sub?: string }) {
+const GATE = { pass_rate: 0.9, faithfulness: 4.0, behavior: 4.0 };
+
+const CATEGORY_COLORS: Record<string, string> = {
+  normal: "var(--info)",
+  escalation: "var(--warn)",
+  unanswerable: "var(--violet)",
+  trap: "var(--rose)",
+};
+
+function Stat({ label, value, sub, tone }: { label: string; value: string; sub?: string; tone?: string }) {
   return (
-    <div className="rounded-xl border border-slate-200 bg-white p-4">
-      <div className="text-xs uppercase tracking-wide text-slate-500">{label}</div>
-      <div className="mt-1 text-2xl font-semibold">{value}</div>
-      {sub && <div className="text-xs text-slate-500">{sub}</div>}
+    <div className="panel p-5">
+      <div className="label-mono">{label}</div>
+      <div className="mt-2 text-[1.7rem] font-bold leading-none" style={tone ? { color: tone } : undefined}>
+        {value}
+      </div>
+      {sub && <div className="label-mono mt-2 normal-case tracking-normal">{sub}</div>}
     </div>
   );
 }
@@ -17,15 +28,21 @@ export default function OverviewPage() {
 
   if (runs.length === 0) {
     return (
-      <div className="rounded-xl border border-dashed border-slate-300 bg-white p-12 text-center text-slate-500">
-        No eval runs yet. Run <code className="rounded bg-slate-100 px-1.5 py-0.5">python evals/runner.py</code> to
-        create the first one.
+      <div className="panel rise p-16 text-center">
+        <div className="label-mono mb-2">no runs yet</div>
+        <p className="text-sm text-[var(--muted)]">
+          Run <code className="rounded bg-[var(--panel-2)] px-1.5 py-0.5">python evals/runner.py</code> to create
+          the first eval run.
+        </p>
       </div>
     );
   }
 
   const latest = runs[runs.length - 1];
   const s = latest.summary;
+  const gatePassed =
+    s.pass_rate >= GATE.pass_rate && s.avg_faithfulness >= GATE.faithfulness && s.avg_behavior >= GATE.behavior;
+
   const trend = runs.map((r) => ({
     run_id: r.run_id.slice(9),
     pass_rate: Math.round(r.summary.pass_rate * 1000) / 10,
@@ -34,102 +51,141 @@ export default function OverviewPage() {
   }));
 
   return (
-    <div className="space-y-8">
-      <div>
-        <h1 className="text-2xl font-semibold">Overview</h1>
-        <p className="text-sm text-slate-500">
-          Latest run {latest.run_id} · suite {latest.suite} · prompt{" "}
-          <code className="rounded bg-slate-100 px-1 py-0.5 text-xs">{latest.prompt_sha256}</code> · git{" "}
-          <code className="rounded bg-slate-100 px-1 py-0.5 text-xs">{latest.git_sha}</code>
-        </p>
-      </div>
+    <div className="space-y-10">
+      {/* Gate hero */}
+      <section className="rise rise-1 flex flex-wrap items-end justify-between gap-6">
+        <div>
+          <div className="label-mono mb-2">
+            latest run {latest.run_id} · suite {latest.suite} · prompt {latest.prompt_sha256} · git {latest.git_sha}
+          </div>
+          <div className="flex items-baseline gap-4">
+            <h1 className="text-[3.4rem] font-bold leading-none tracking-tight">
+              {(s.pass_rate * 100).toFixed(0)}
+              <span className="text-2xl text-[var(--muted)]">%</span>
+            </h1>
+            <div>
+              <div className="text-sm text-[var(--muted)]">
+                {s.passed}/{s.total_cases} cases passing
+              </div>
+              <div className="label-mono mt-0.5">golden dataset v-latest</div>
+            </div>
+          </div>
+        </div>
+        <div
+          className={`rounded-xl border px-5 py-3.5 ${gatePassed ? "glow-accent border-transparent" : "border-[rgba(255,107,107,0.45)] bg-[var(--fail-dim)]"}`}
+        >
+          <div className="label-mono">quality gate · min {GATE.pass_rate * 100}%</div>
+          <div
+            className="mt-1 text-lg font-bold tracking-tight"
+            style={{ color: gatePassed ? "var(--accent)" : "var(--fail)" }}
+          >
+            {gatePassed ? "● PASSING — merge unblocked" : "● BLOCKING — below threshold"}
+          </div>
+        </div>
+      </section>
 
-      <div className="grid grid-cols-2 gap-4 md:grid-cols-4">
+      {/* Stats */}
+      <section className="rise rise-2 grid grid-cols-2 gap-4 lg:grid-cols-4">
         <Stat
-          label="Pass rate"
-          value={`${(s.pass_rate * 100).toFixed(1)}%`}
-          sub={`${s.passed}/${s.total_cases} cases`}
+          label="faithfulness"
+          value={`${s.avg_faithfulness}`}
+          sub={`completeness ${s.avg_completeness} · behavior ${s.avg_behavior} (of 5)`}
+          tone={s.avg_faithfulness >= 4 ? "var(--accent)" : "var(--fail)"}
         />
         <Stat
-          label="Faithfulness"
-          value={`${s.avg_faithfulness}/5`}
-          sub={`behavior ${s.avg_behavior}/5 · completeness ${s.avg_completeness}/5`}
+          label="latency p50 / p95"
+          value={s.latency_p50_ms ? `${(s.latency_p50_ms / 1000).toFixed(1)}s` : "cached"}
+          sub={s.latency_p95_ms ? `p95 ${(s.latency_p95_ms / 1000).toFixed(1)}s` : `${s.cache_hits} cache hits`}
         />
+        <Stat label="est. cost / run" value={`$${s.estimated_cost_usd}`} sub={`${s.duration_s}s wall clock`} />
         <Stat
-          label="Latency"
-          value={`${(s.latency_p50_ms / 1000).toFixed(1)}s p50`}
-          sub={`${(s.latency_p95_ms / 1000).toFixed(1)}s p95`}
+          label="cache efficiency"
+          value={`${Math.round((s.cache_hits / s.total_cases) * 100)}%`}
+          sub={`${s.cache_hits}/${s.total_cases} answers reused`}
+          tone="var(--info)"
         />
-        <Stat
-          label="Est. cost"
-          value={`$${s.estimated_cost_usd}`}
-          sub={`${s.duration_s}s · ${s.cache_hits} cache hits`}
-        />
-      </div>
+      </section>
 
-      <section>
-        <h2 className="mb-3 text-lg font-medium">Quality trend</h2>
+      {/* Trend */}
+      <section className="rise rise-3">
+        <div className="label-mono mb-3">quality trend across runs</div>
         <TrendChart data={trend} />
       </section>
 
-      <section>
-        <h2 className="mb-3 text-lg font-medium">Categories (latest run)</h2>
-        <div className="grid grid-cols-2 gap-4 md:grid-cols-4">
+      {/* Categories */}
+      <section className="rise rise-4">
+        <div className="label-mono mb-3">categories · latest run</div>
+        <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
           {Object.entries(s.categories).map(([name, cat]) => (
-            <div key={name} className="rounded-xl border border-slate-200 bg-white p-4">
-              <div className="text-sm font-medium capitalize">{name}</div>
-              <div className="mt-1 flex items-baseline gap-2">
+            <div key={name} className="panel relative overflow-hidden p-5">
+              <div
+                className="absolute inset-x-0 top-0 h-0.5"
+                style={{ background: CATEGORY_COLORS[name] ?? "var(--muted)", opacity: 0.7 }}
+              />
+              <div className="label-mono">{name}</div>
+              <div className="mt-2 flex items-baseline gap-2">
                 <span
-                  className={`text-xl font-semibold ${
-                    cat.pass_rate >= 0.9 ? "text-emerald-600" : "text-red-600"
-                  }`}
+                  className="text-2xl font-bold"
+                  style={{ color: cat.pass_rate >= 0.9 ? "var(--accent)" : "var(--fail)" }}
                 >
                   {(cat.pass_rate * 100).toFixed(0)}%
                 </span>
-                <span className="text-xs text-slate-500">
+                <span className="label-mono">
                   {cat.passed}/{cat.total}
                 </span>
+              </div>
+              <div className="mt-3 h-1 overflow-hidden rounded-full bg-[var(--panel-2)]">
+                <div
+                  className="h-full rounded-full"
+                  style={{
+                    width: `${cat.pass_rate * 100}%`,
+                    background: cat.pass_rate >= 0.9 ? "var(--accent)" : "var(--fail)",
+                  }}
+                />
               </div>
             </div>
           ))}
         </div>
       </section>
 
-      <section>
-        <h2 className="mb-3 text-lg font-medium">All runs</h2>
-        <div className="overflow-hidden rounded-xl border border-slate-200 bg-white">
+      {/* Runs table */}
+      <section className="rise rise-4">
+        <div className="label-mono mb-3">all runs</div>
+        <div className="panel overflow-hidden">
           <table className="w-full text-sm">
-            <thead className="bg-slate-100 text-left text-xs uppercase tracking-wide text-slate-500">
-              <tr>
-                <th className="px-4 py-2.5">Run</th>
-                <th className="px-4 py-2.5">Suite</th>
-                <th className="px-4 py-2.5">Prompt</th>
-                <th className="px-4 py-2.5">Pass rate</th>
-                <th className="px-4 py-2.5">Faith.</th>
-                <th className="px-4 py-2.5">Cost</th>
+            <thead>
+              <tr className="border-b border-[var(--line-strong)]">
+                {["run", "suite", "prompt", "pass rate", "faith.", "cost"].map((h) => (
+                  <th key={h} className="label-mono px-5 py-3 text-left font-medium">
+                    {h}
+                  </th>
+                ))}
               </tr>
             </thead>
             <tbody>
               {[...runs].reverse().map((r) => (
-                <tr key={r.run_id} className="border-t border-slate-100 hover:bg-indigo-50/40">
-                  <td className="px-4 py-2.5">
-                    <Link href={`/runs/${r.run_id}`} className="font-medium text-indigo-600 hover:underline">
+                <tr key={r.run_id} className="border-t border-[var(--line)] transition-colors hover:bg-[var(--panel-2)]">
+                  <td className="px-5 py-3">
+                    <Link
+                      href={`/runs/${r.run_id}`}
+                      className="font-semibold text-[var(--info)] hover:text-[var(--accent)]"
+                      style={{ fontFamily: "var(--font-mono)" }}
+                    >
                       {r.run_id}
                     </Link>
                   </td>
-                  <td className="px-4 py-2.5">{r.suite}</td>
-                  <td className="px-4 py-2.5">
-                    <code className="rounded bg-slate-100 px-1 py-0.5 text-xs">{r.prompt_sha256}</code>
+                  <td className="px-5 py-3 text-[var(--muted)]">{r.suite}</td>
+                  <td className="px-5 py-3">
+                    <code className="label-mono">{r.prompt_sha256}</code>
                   </td>
                   <td
-                    className={`px-4 py-2.5 font-semibold ${
-                      r.summary.pass_rate >= 0.9 ? "text-emerald-600" : "text-red-600"
-                    }`}
+                    className="px-5 py-3 font-bold"
+                    style={{ color: r.summary.pass_rate >= 0.9 ? "var(--accent)" : "var(--fail)" }}
                   >
                     {(r.summary.pass_rate * 100).toFixed(1)}%
                   </td>
-                  <td className="px-4 py-2.5">{r.summary.avg_faithfulness}</td>
-                  <td className="px-4 py-2.5">${r.summary.estimated_cost_usd}</td>
+                  <td className="px-5 py-3 text-[var(--muted)]">{r.summary.avg_faithfulness}</td>
+                  <td className="px-5 py-3 text-[var(--muted)]">${r.summary.estimated_cost_usd}</td>
                 </tr>
               ))}
             </tbody>
