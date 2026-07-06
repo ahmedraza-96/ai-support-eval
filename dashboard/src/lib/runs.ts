@@ -1,7 +1,12 @@
 import fs from "node:fs";
 import path from "node:path";
 
-const RUNS_DIR = path.join(process.cwd(), "..", "evals", "runs");
+// Repo layout in dev; bundled copy (data/runs) in standalone deployments.
+const CANDIDATES = [
+  path.join(process.cwd(), "..", "evals", "runs"),
+  path.join(process.cwd(), "data", "runs"),
+];
+const RUNS_DIR = CANDIDATES.find((p) => fs.existsSync(p)) ?? CANDIDATES[0];
 
 export interface Assertion {
   name: string;

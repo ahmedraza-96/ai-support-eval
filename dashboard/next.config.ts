@@ -14,10 +14,10 @@ const nextConfig: NextConfig = {
       },
     ];
   },
-  // The dashboard reads eval reports and the docs corpus from the repo
-  // root (outside this app dir) — include them in serverless bundles.
+  // Deployed bundles read the eval reports and docs corpus from the
+  // bundled data/ copy (dev reads the repo root directly at runtime).
   outputFileTracingIncludes: {
-    "/**": ["../evals/runs/**", "../docs_corpus/**"],
+    "/**": ["./data/**"],
   },
 };
 

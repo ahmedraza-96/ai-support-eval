@@ -1,7 +1,12 @@
 import fs from "node:fs";
 import path from "node:path";
 
-const DOCS_DIR = path.join(process.cwd(), "..", "docs_corpus");
+// Repo layout in dev; bundled copy (data/docs_corpus) in standalone deployments.
+const CANDIDATES = [
+  path.join(process.cwd(), "..", "docs_corpus"),
+  path.join(process.cwd(), "data", "docs_corpus"),
+];
+const DOCS_DIR = CANDIDATES.find((p) => fs.existsSync(p)) ?? CANDIDATES[0];
 
 export interface CorpusDoc {
   slug: string;
