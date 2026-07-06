@@ -8,6 +8,9 @@ that blocks bad prompt changes, and a Next.js metrics dashboard.
 > Prompt changes get the same safety net as code changes: every PR that touches the
 > agent re-runs the eval suite, and the merge is blocked if quality drops.
 
+**Live demo:** [dashboard + chat](https://ai-support-eval.vercel.app) (Vercel) ·
+[agent API](https://agent.16.170.111.160.nip.io/health) (AWS EC2 behind Caddy, auto-TLS)
+
 ## Architecture
 
 ```mermaid
